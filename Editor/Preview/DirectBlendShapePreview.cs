@@ -162,12 +162,48 @@ internal sealed class DirectBlendShapePreview : IRenderFilter
         if (pair.Item1 is not SkinnedMeshRenderer original) throw new Exception("SkinnedMeshRenderer not found");
         if (pair.Item2 is not SkinnedMeshRenderer proxy) throw new Exception("SkinnedMeshRenderer not found");
 
-        context.Observe(_instantiatingTrigger, _ => _instantiatingTrigger.Value, (a, b) => a == b);
+        var layers = ObserveLayers(context, original);
+        return Task.FromResult<IRenderFilterNode>(CreateNode(original, proxy, layers));
+    }
 
-        var applies = GetOrCreateState(original);
-        var node = new BlendShapePreviewNode(proxy, applies);
+    private BlendShapePreviewLayerState[] ObserveLayers(ComputeContext context, SkinnedMeshRenderer original)
+    {
+        context.Observe(_instantiatingTrigger);
+        return GetOrCreateState(original);
+    }
+
+    private Node CreateNode(SkinnedMeshRenderer original, SkinnedMeshRenderer proxy, BlendShapePreviewLayerState[] layers)
+    {
+        var node = new Node(this, original, proxy, layers);
         _currentNodes[original] = node;
+        return node;
+    }
 
-        return Task.FromResult<IRenderFilterNode>(node);
+    private sealed class Node : BlendShapePreviewNode
+    {
+        private readonly DirectBlendShapePreview _owner;
+        private readonly SkinnedMeshRenderer _original;
+
+        internal Node(DirectBlendShapePreview owner, SkinnedMeshRenderer original, SkinnedMeshRenderer proxy,
+            BlendShapePreviewLayerState[] layers) : base(proxy, layers)
+        {
+            _owner = owner;
+            _original = original;
+        }
+
+        public override Task<IRenderFilterNode> Refresh(
+            IEnumerable<(Renderer, Renderer)> proxyPairs,
+            ComputeContext context,
+            RenderAspects updatedAspects)
+        {
+            var layers = _owner.ObserveLayers(context, _original);
+            if (TryReuse(layers, updatedAspects))
+            {
+                return Task.FromResult<IRenderFilterNode>(this);
+            }
+
+            var proxy = (SkinnedMeshRenderer)proxyPairs.Single().Item2;
+            return Task.FromResult<IRenderFilterNode>(_owner.CreateNode(_original, proxy, layers));
+        }
     }
 }

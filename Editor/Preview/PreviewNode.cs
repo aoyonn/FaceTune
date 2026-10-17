@@ -7,9 +7,9 @@ internal readonly record struct BlendShapePreviewLayerState(
     BlendShapeApply Apply,
     float Opacity = 1f);
 
-internal class BlendShapePreviewNode : IRenderFilterNode
+internal abstract class BlendShapePreviewNode : IRenderFilterNode
 {
-    public RenderAspects WhatChanged => RenderAspects.Shapes;
+    public RenderAspects WhatChanged { get; private set; } = RenderAspects.Shapes;
 
     private readonly BlendShapePreviewLayerState[] _layers;
     private readonly int _blendShapeCount;
@@ -21,12 +21,7 @@ internal class BlendShapePreviewNode : IRenderFilterNode
 
     public bool Disposed { get; private set; }
 
-    public BlendShapePreviewNode(SkinnedMeshRenderer smr, params BlendShapeApply[] applies)
-        : this(smr, applies.Select(apply => new BlendShapePreviewLayerState(apply)).ToArray())
-    {
-    }
-
-    internal BlendShapePreviewNode(
+    protected BlendShapePreviewNode(
         SkinnedMeshRenderer smr,
         BlendShapePreviewLayerState[] layers)
     {
@@ -110,15 +105,21 @@ internal class BlendShapePreviewNode : IRenderFilterNode
         }
     }
 
-    public Task<IRenderFilterNode> Refresh(
+    protected bool TryReuse(BlendShapePreviewLayerState[] layers, RenderAspects updatedAspects)
+    {
+        if ((updatedAspects & RenderAspects.Mesh) != 0 || !_layers.SequenceEqual(layers))
+        {
+            return false;
+        }
+
+        WhatChanged = 0;
+        return true;
+    }
+
+    public abstract Task<IRenderFilterNode> Refresh(
         IEnumerable<(Renderer, Renderer)> proxyPairs,
         ComputeContext context,
-        RenderAspects updatedAspects)
-    {
-        if (updatedAspects != 0 && (updatedAspects & RenderAspects.Mesh) == 0)
-            return Task.FromResult<IRenderFilterNode>(this);
-        return Task.FromResult<IRenderFilterNode>(null!);
-    }
+        RenderAspects updatedAspects);
 
     public void Dispose()
     {

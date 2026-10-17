@@ -79,8 +79,8 @@ internal class RealTimeExpressionPreview : IRenderFilter
                 throw new Exception("SkinnedMeshRenderer not found");
 
             var data = group.GetData<PassingData>();
-            var apply = _blendShapeApply.Get(context, data);
-            var node = new BlendShapePreviewNode(proxy, apply);
+            var layers = ObserveLayers(context, data);
+            var node = new Node(proxy, data, layers);
             
             return Task.FromResult<IRenderFilterNode>(node);
         }
@@ -88,6 +88,46 @@ internal class RealTimeExpressionPreview : IRenderFilter
         {
             Debug.LogException(e);
             return Task.FromResult<IRenderFilterNode>(new EmptyNode(0));
+        }
+    }
+
+    private static BlendShapePreviewLayerState[] ObserveLayers(ComputeContext context, PassingData data)
+    {
+        var apply = _blendShapeApply.Get(context, data);
+        return new[] { new BlendShapePreviewLayerState(apply) };
+    }
+
+    private sealed class Node : BlendShapePreviewNode
+    {
+        private readonly PassingData _data;
+
+        internal Node(SkinnedMeshRenderer proxy, PassingData data, BlendShapePreviewLayerState[] layers)
+            : base(proxy, layers)
+        {
+            _data = data;
+        }
+
+        public override Task<IRenderFilterNode> Refresh(
+            IEnumerable<(Renderer, Renderer)> proxyPairs,
+            ComputeContext context,
+            RenderAspects updatedAspects)
+        {
+            try
+            {
+                var layers = ObserveLayers(context, _data);
+                if (TryReuse(layers, updatedAspects))
+                {
+                    return Task.FromResult<IRenderFilterNode>(this);
+                }
+
+                var proxy = (SkinnedMeshRenderer)proxyPairs.Single().Item2;
+                return Task.FromResult<IRenderFilterNode>(new Node(proxy, _data, layers));
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                return Task.FromResult<IRenderFilterNode>(new EmptyNode(RenderAspects.Shapes));
+            }
         }
     }
 
