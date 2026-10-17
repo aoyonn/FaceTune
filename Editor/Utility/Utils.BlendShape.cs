@@ -3,14 +3,17 @@ namespace Aoyon.FaceTune;
 internal readonly record struct BlendShapeApply(
     ImmutableBlendShapeWeightSet Set,
     float? DefaultValue = null,
-    ImmutableHashSet<string>? IgnoredNames = null)
+    ImmutableHashSet<string>? IgnoredNames = null,
+    float Opacity = 1f)
 {
     public static readonly BlendShapeApply Empty = new(ImmutableBlendShapeWeightSet.Empty);
 
     public bool Equals(BlendShapeApply other)
     {
-        if (DefaultValue != other.DefaultValue || !Set.Equals(other.Set))
+        if (DefaultValue != other.DefaultValue || !Opacity.Equals(other.Opacity) || !Set.Equals(other.Set))
+        {
             return false;
+        }
 
         if (ReferenceEquals(IgnoredNames, other.IgnoredNames)) return true;
 
@@ -35,7 +38,7 @@ internal readonly record struct BlendShapeApply(
                 ignoredNamesHash ^= StringComparer.Ordinal.GetHashCode(name);
         }
 
-        return HashCode.Combine(Set, DefaultValue, ignoredNamesHash);
+        return HashCode.Combine(Set, DefaultValue, ignoredNamesHash, Opacity);
     }
 
     // false means that the current renderer value must be preserved.
@@ -98,12 +101,25 @@ internal static partial class Utils
 
     public static void ApplyBlendShapes(this SkinnedMeshRenderer renderer, BlendShapeApply apply, Mesh mesh)
     {
+        var opacity = Mathf.Clamp01(apply.Opacity);
+        if (opacity <= 0f)
+        {
+            return;
+        }
+
         var blendShapeCount = mesh.blendShapeCount;
         for (var i = 0; i < blendShapeCount; i++)
         {
             var name = mesh.GetBlendShapeName(i);
-            if (apply.TryGetWeight(name, out var weight))
-                renderer.SetBlendShapeWeight(i, weight);
+            if (!apply.TryGetWeight(name, out var weight))
+            {
+                continue;
+            }
+
+            var appliedWeight = opacity >= 1f
+                ? weight
+                : Mathf.Lerp(renderer.GetBlendShapeWeight(i), weight, opacity);
+            renderer.SetBlendShapeWeight(i, appliedWeight);
         }
     }
     

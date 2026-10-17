@@ -6,11 +6,11 @@ namespace Aoyon.FaceTune.Preview;
 internal sealed class DirectBlendShapePreviewLayer
 {
     private readonly Func<ComputeContext, AvatarContext[]> _getTargets;
-    private readonly Action<SkinnedMeshRenderer, BlendShapePreviewLayerState> _write;
+    private readonly Action<SkinnedMeshRenderer, BlendShapeApply> _write;
 
     internal DirectBlendShapePreviewLayer(
         Func<ComputeContext, AvatarContext[]> getTargets,
-        Action<SkinnedMeshRenderer, BlendShapePreviewLayerState> write)
+        Action<SkinnedMeshRenderer, BlendShapeApply> write)
     {
         _getTargets = getTargets;
         _write = write;
@@ -21,12 +21,9 @@ internal sealed class DirectBlendShapePreviewLayer
         return _getTargets(context);
     }
 
-    internal void Set(
-        SkinnedMeshRenderer renderer,
-        BlendShapeApply apply,
-        float opacity = 1f)
+    internal void Set(SkinnedMeshRenderer renderer, BlendShapeApply apply)
     {
-        _write(renderer, new BlendShapePreviewLayerState(apply, opacity));
+        _write(renderer, apply);
     }
 
     internal void Clear(SkinnedMeshRenderer renderer)
@@ -40,7 +37,7 @@ internal sealed class DirectBlendShapePreview : IRenderFilter
     internal static DirectBlendShapePreview Instance { get; } = new();
 
     private readonly Dictionary<SkinnedMeshRenderer, BlendShapePreviewNode> _currentNodes = new();
-    private readonly Dictionary<SkinnedMeshRenderer, BlendShapePreviewLayerState[]> _directStates = new();
+    private readonly Dictionary<SkinnedMeshRenderer, BlendShapeApply[]> _directStates = new();
     private readonly PropCache<int, AvatarContext[]> _targets = new( $"{nameof(DirectBlendShapePreview)}:{nameof(_targets)}",
         CollectTargets, (a, b) => a.SequenceEqual(b));
     private readonly PublishedValue<int> _instantiatingTrigger = new(0, $"{nameof(DirectBlendShapePreview)}.{nameof(_instantiatingTrigger)}");
@@ -82,7 +79,7 @@ internal sealed class DirectBlendShapePreview : IRenderFilter
     private void Write(
         int layerIndex,
         SkinnedMeshRenderer renderer,
-        BlendShapePreviewLayerState layer)
+        BlendShapeApply layer)
     {
         var state = GetOrCreateState(renderer);
         if (state[layerIndex].Equals(layer)) return;
@@ -99,12 +96,12 @@ internal sealed class DirectBlendShapePreview : IRenderFilter
         }
     }
 
-    private BlendShapePreviewLayerState[] GetOrCreateState(SkinnedMeshRenderer renderer)
+    private BlendShapeApply[] GetOrCreateState(SkinnedMeshRenderer renderer)
     {
         if (_directStates.TryGetValue(renderer, out var state)) return state;
 
-        state = new BlendShapePreviewLayerState[_layerCount];
-        Array.Fill(state, new BlendShapePreviewLayerState(BlendShapeApply.Empty));
+        state = new BlendShapeApply[_layerCount];
+        Array.Fill(state, BlendShapeApply.Empty);
         _directStates.Add(renderer, state);
         return state;
     }
@@ -165,13 +162,13 @@ internal sealed class DirectBlendShapePreview : IRenderFilter
         return Task.FromResult<IRenderFilterNode>(CreateNode(original, proxy, layers));
     }
 
-    private BlendShapePreviewLayerState[] ObserveLayers(ComputeContext context, SkinnedMeshRenderer original)
+    private BlendShapeApply[] ObserveLayers(ComputeContext context, SkinnedMeshRenderer original)
     {
         context.Observe(_instantiatingTrigger);
         return GetOrCreateState(original);
     }
 
-    private Node CreateNode(SkinnedMeshRenderer original, SkinnedMeshRenderer proxy, BlendShapePreviewLayerState[] layers)
+    private Node CreateNode(SkinnedMeshRenderer original, SkinnedMeshRenderer proxy, BlendShapeApply[] layers)
     {
         var node = new Node(this, original, proxy, layers);
         _currentNodes[original] = node;
@@ -184,7 +181,7 @@ internal sealed class DirectBlendShapePreview : IRenderFilter
         private readonly SkinnedMeshRenderer _original;
 
         internal Node(DirectBlendShapePreview owner, SkinnedMeshRenderer original, SkinnedMeshRenderer proxy,
-            BlendShapePreviewLayerState[] layers) : base(proxy, layers)
+            BlendShapeApply[] layers) : base(proxy, layers)
         {
             _owner = owner;
             _original = original;

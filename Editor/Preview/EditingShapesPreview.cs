@@ -36,9 +36,9 @@ internal class EditingShapesPreview
         if (_target != null) _background.Set(_target, apply);
     }
 
-    public void SetPreview(BlendShapeApply apply, float opacity = 1f)
+    public void SetPreview(BlendShapeApply apply)
     {
-        if (_target != null) _preview.Set(_target, apply, opacity);
+        if (_target != null) _preview.Set(_target, apply);
     }
 
     public void SetHover(BlendShapeApply apply)

@@ -3,15 +3,11 @@ using nadena.dev.ndmf.preview;
 
 namespace Aoyon.FaceTune.Preview;
 
-internal readonly record struct BlendShapePreviewLayerState(
-    BlendShapeApply Apply,
-    float Opacity = 1f);
-
 internal abstract class BlendShapePreviewNode : IRenderFilterNode
 {
     public RenderAspects WhatChanged { get; protected set; } = RenderAspects.Shapes;
 
-    protected readonly BlendShapePreviewLayerState[] _layers;
+    protected readonly BlendShapeApply[] _layers;
     private readonly int _blendShapeCount;
     private readonly PooledObject<List<string>> _blendShapeNames;
     private readonly PooledObject<List<float>> _blendShapeWeights;
@@ -23,7 +19,7 @@ internal abstract class BlendShapePreviewNode : IRenderFilterNode
 
     protected BlendShapePreviewNode(
         SkinnedMeshRenderer smr,
-        BlendShapePreviewLayerState[] layers)
+        BlendShapeApply[] layers)
     {
         _layers = layers.ToArray();
 
@@ -40,7 +36,7 @@ internal abstract class BlendShapePreviewNode : IRenderFilterNode
         _compositionDirty = true;
     }
 
-    public void SetDirectly(int layerIndex, BlendShapePreviewLayerState layer)
+    public void SetDirectly(int layerIndex, BlendShapeApply layer)
     {
         _layers[layerIndex] = layer;
         _compositionDirty = true;
@@ -62,7 +58,7 @@ internal abstract class BlendShapePreviewNode : IRenderFilterNode
             var opacity = 0f;
             foreach (var layer in _layers)
             {
-                if (!layer.Apply.TryGetWeight(names[i], out var layerWeight)) continue;
+                if (!layer.TryGetWeight(names[i], out var layerWeight)) continue;
                 var layerOpacity = Mathf.Clamp01(layer.Opacity);
                 if (layerOpacity <= 0f) continue;
 

@@ -351,9 +351,9 @@ internal sealed class SelectedShapesPreview
         {
             var apply = new BlendShapeApply(
                 eyeBlink.ClosedShapes,
-                IgnoredNames: avatar.IgnoredNames);
-            var opacity = eyeBlink.SimpleOpacity(_eyeBlink.NormalizedTime);
-            _eyeBlinkLayer.Set(avatar.FaceRenderer, apply, opacity);
+                IgnoredNames: avatar.IgnoredNames,
+                Opacity: eyeBlink.SimpleOpacity(_eyeBlink.NormalizedTime));
+            _eyeBlinkLayer.Set(avatar.FaceRenderer, apply);
             return;
         }
 

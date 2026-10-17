@@ -186,8 +186,8 @@ internal class PreviewManager : IDisposable
             new BlendShapeApply(
                 new ImmutableBlendShapeWeightSet(_previewSet),
                 _context.UsesFacialIgnoredNames ? 0f : null,
-                IgnoredNames),
-            _previewOpacity);
+                IgnoredNames,
+                Opacity: _previewOpacity));
     }
 
     private void SetHover()

@@ -97,7 +97,7 @@ internal class RealTimeExpressionPreview : IRenderFilter
         private readonly BlendShapeApply _apply;
 
         internal Node(SkinnedMeshRenderer proxy, PassingData data, BlendShapeApply apply)
-            : base(proxy, new[] { new BlendShapePreviewLayerState(apply) })
+            : base(proxy, new[] { apply })
         {
             _data = data;
             _apply = apply;
