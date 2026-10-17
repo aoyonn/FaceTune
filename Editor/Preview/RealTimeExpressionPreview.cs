@@ -1,15 +1,14 @@
-using System.Threading.Tasks;
 using nadena.dev.ndmf.preview;
 
 
 namespace Aoyon.FaceTune.Preview;
 
 // early
-internal class RealTimeExpressionPreview : IRenderFilter
+internal class RealTimeExpressionPreview : BlendShapePreviewFilter
 {
     public static RealTimeExpressionPreview Instance { get; } = new();
 
-    ImmutableList<RenderGroup> IRenderFilter.GetTargetGroups(ComputeContext context)
+    public override ImmutableList<RenderGroup> GetTargetGroups(ComputeContext context)
     {
         var builder = ImmutableList.CreateBuilder<RenderGroup>();
         foreach (var root in context.GetAvatarRoots())
@@ -69,63 +68,13 @@ internal class RealTimeExpressionPreview : IRenderFilter
         }
     }
 
-    Task<IRenderFilterNode> IRenderFilter.Instantiate(RenderGroup group, IEnumerable<(Renderer, Renderer)> proxyPairs, ComputeContext context)
+    protected override BlendShapeApply[] GetLayers(
+        RenderGroup group,
+        SkinnedMeshRenderer original,
+        ComputeContext context)
     {
-        try
-        {
-            var pair = proxyPairs.First();
-            if (pair.Item1 is not SkinnedMeshRenderer
-                || pair.Item2 is not SkinnedMeshRenderer proxy)
-                throw new Exception("SkinnedMeshRenderer not found");
-
-            var data = group.GetData<PassingData>();
-            var apply = _blendShapeApply.Get(context, data);
-            var node = new Node(proxy, data, apply);
-            
-            return Task.FromResult<IRenderFilterNode>(node);
-        }
-        catch (Exception e)
-        {
-            Debug.LogException(e);
-            return Task.FromResult<IRenderFilterNode>(new EmptyNode(0));
-        }
-    }
-
-    private sealed class Node : BlendShapePreviewNode
-    {
-        private readonly PassingData _data;
-        private readonly BlendShapeApply _apply;
-
-        internal Node(SkinnedMeshRenderer proxy, PassingData data, BlendShapeApply apply)
-            : base(proxy, new[] { apply })
-        {
-            _data = data;
-            _apply = apply;
-        }
-
-        public override Task<IRenderFilterNode> Refresh(
-            IEnumerable<(Renderer, Renderer)> proxyPairs,
-            ComputeContext context,
-            RenderAspects updatedAspects)
-        {
-            try
-            {
-                var apply = _blendShapeApply.Get(context, _data);
-                if ((updatedAspects & RenderAspects.Mesh) == 0 && _apply.Equals(apply))
-                {
-                    WhatChanged = 0;
-                    return Task.FromResult<IRenderFilterNode>(this);
-                }
-
-                var proxy = (SkinnedMeshRenderer)proxyPairs.Single().Item2;
-                return Task.FromResult<IRenderFilterNode>(new Node(proxy, _data, apply));
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-                return Task.FromResult<IRenderFilterNode>(new EmptyNode(RenderAspects.Shapes));
-            }
-        }
+        var data = group.GetData<PassingData>();
+        return new[] { _blendShapeApply.Get(context, data) };
     }
 
     // 再計算の範囲を縮小するためのPropCache

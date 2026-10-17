@@ -1,4 +1,3 @@
-using System.Threading.Tasks;
 using nadena.dev.ndmf.preview;
 
 namespace Aoyon.FaceTune.Preview;
@@ -32,11 +31,10 @@ internal sealed class DirectBlendShapePreviewLayer
     }
 }
 
-internal sealed class DirectBlendShapePreview : IRenderFilter
+internal sealed class DirectBlendShapePreview : BlendShapePreviewFilter
 {
     internal static DirectBlendShapePreview Instance { get; } = new();
 
-    private readonly Dictionary<SkinnedMeshRenderer, BlendShapePreviewNode> _currentNodes = new();
     private readonly Dictionary<SkinnedMeshRenderer, BlendShapeApply[]> _directStates = new();
     private readonly PropCache<int, AvatarContext[]> _targets = new( $"{nameof(DirectBlendShapePreview)}:{nameof(_targets)}",
         CollectTargets, (a, b) => a.SequenceEqual(b));
@@ -85,9 +83,8 @@ internal sealed class DirectBlendShapePreview : IRenderFilter
         if (state[layerIndex].Equals(layer)) return;
         state[layerIndex] = layer;
 
-        if (TryGetNode(renderer, out var node))
+        if (TrySetDirectly(renderer, layerIndex, layer))
         {
-            node.SetDirectly(layerIndex, layer);
             SceneView.RepaintAll();
         }
         else
@@ -104,19 +101,6 @@ internal sealed class DirectBlendShapePreview : IRenderFilter
         Array.Fill(state, BlendShapeApply.Empty);
         _directStates.Add(renderer, state);
         return state;
-    }
-
-    private bool TryGetNode(SkinnedMeshRenderer renderer, [NotNullWhen(true)] out BlendShapePreviewNode? node)
-    {
-        node = null;
-        if (!_currentNodes.TryGetValue(renderer, out node)) return false;
-        if (node.Disposed)
-        {
-            _currentNodes.Remove(renderer);
-            node = null;
-            return false;
-        }
-        return true;
     }
 
     private AvatarContext[] GetTargets(ComputeContext context)
@@ -137,7 +121,7 @@ internal sealed class DirectBlendShapePreview : IRenderFilter
         return targets.ToArray();
     }
 
-    ImmutableList<RenderGroup> IRenderFilter.GetTargetGroups(ComputeContext context)
+    public override ImmutableList<RenderGroup> GetTargetGroups(ComputeContext context)
     {
         var targets = GetTargets(context);
 
@@ -152,55 +136,12 @@ internal sealed class DirectBlendShapePreview : IRenderFilter
         return targets.Select(t => RenderGroup.For(t.FaceRenderer)).ToImmutableList();
     }
 
-    Task<IRenderFilterNode> IRenderFilter.Instantiate(RenderGroup group, IEnumerable<(Renderer, Renderer)> proxyPairs, ComputeContext context)
-    {
-        var pair = proxyPairs.First();
-        if (pair.Item1 is not SkinnedMeshRenderer original) throw new Exception("SkinnedMeshRenderer not found");
-        if (pair.Item2 is not SkinnedMeshRenderer proxy) throw new Exception("SkinnedMeshRenderer not found");
-
-        var layers = ObserveLayers(context, original);
-        return Task.FromResult<IRenderFilterNode>(CreateNode(original, proxy, layers));
-    }
-
-    private BlendShapeApply[] ObserveLayers(ComputeContext context, SkinnedMeshRenderer original)
+    protected override BlendShapeApply[] GetLayers(
+        RenderGroup group,
+        SkinnedMeshRenderer original,
+        ComputeContext context)
     {
         context.Observe(_instantiatingTrigger);
         return GetOrCreateState(original);
-    }
-
-    private Node CreateNode(SkinnedMeshRenderer original, SkinnedMeshRenderer proxy, BlendShapeApply[] layers)
-    {
-        var node = new Node(this, original, proxy, layers);
-        _currentNodes[original] = node;
-        return node;
-    }
-
-    private sealed class Node : BlendShapePreviewNode
-    {
-        private readonly DirectBlendShapePreview _owner;
-        private readonly SkinnedMeshRenderer _original;
-
-        internal Node(DirectBlendShapePreview owner, SkinnedMeshRenderer original, SkinnedMeshRenderer proxy,
-            BlendShapeApply[] layers) : base(proxy, layers)
-        {
-            _owner = owner;
-            _original = original;
-        }
-
-        public override Task<IRenderFilterNode> Refresh(
-            IEnumerable<(Renderer, Renderer)> proxyPairs,
-            ComputeContext context,
-            RenderAspects updatedAspects)
-        {
-            var layers = _owner.ObserveLayers(context, _original);
-            if ((updatedAspects & RenderAspects.Mesh) == 0 && _layers.SequenceEqual(layers))
-            {
-                WhatChanged = 0;
-                return Task.FromResult<IRenderFilterNode>(this);
-            }
-
-            var proxy = (SkinnedMeshRenderer)proxyPairs.Single().Item2;
-            return Task.FromResult<IRenderFilterNode>(_owner.CreateNode(_original, proxy, layers));
-        }
     }
 }
