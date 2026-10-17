@@ -142,7 +142,6 @@ internal sealed class DirectBlendShapePreview : IRenderFilter
 
     ImmutableList<RenderGroup> IRenderFilter.GetTargetGroups(ComputeContext context)
     {
-        _currentNodes.Clear();
         var targets = GetTargets(context);
 
         foreach (var renderer in _directStates.Keys.ToList())
@@ -197,8 +196,9 @@ internal sealed class DirectBlendShapePreview : IRenderFilter
             RenderAspects updatedAspects)
         {
             var layers = _owner.ObserveLayers(context, _original);
-            if (TryReuse(layers, updatedAspects))
+            if ((updatedAspects & RenderAspects.Mesh) == 0 && _layers.SequenceEqual(layers))
             {
+                WhatChanged = 0;
                 return Task.FromResult<IRenderFilterNode>(this);
             }
 

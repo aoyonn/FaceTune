@@ -9,9 +9,9 @@ internal readonly record struct BlendShapePreviewLayerState(
 
 internal abstract class BlendShapePreviewNode : IRenderFilterNode
 {
-    public RenderAspects WhatChanged { get; private set; } = RenderAspects.Shapes;
+    public RenderAspects WhatChanged { get; protected set; } = RenderAspects.Shapes;
 
-    private readonly BlendShapePreviewLayerState[] _layers;
+    protected readonly BlendShapePreviewLayerState[] _layers;
     private readonly int _blendShapeCount;
     private readonly PooledObject<List<string>> _blendShapeNames;
     private readonly PooledObject<List<float>> _blendShapeWeights;
@@ -103,17 +103,6 @@ internal abstract class BlendShapePreviewNode : IRenderFilterNode
                 : Mathf.Lerp(proxy.GetBlendShapeWeight(i), weights[i], opacity);
             proxy.SetBlendShapeWeight(i, weight);
         }
-    }
-
-    protected bool TryReuse(BlendShapePreviewLayerState[] layers, RenderAspects updatedAspects)
-    {
-        if ((updatedAspects & RenderAspects.Mesh) != 0 || !_layers.SequenceEqual(layers))
-        {
-            return false;
-        }
-
-        WhatChanged = 0;
-        return true;
     }
 
     public abstract Task<IRenderFilterNode> Refresh(

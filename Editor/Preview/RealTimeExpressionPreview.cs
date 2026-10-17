@@ -79,8 +79,8 @@ internal class RealTimeExpressionPreview : IRenderFilter
                 throw new Exception("SkinnedMeshRenderer not found");
 
             var data = group.GetData<PassingData>();
-            var layers = ObserveLayers(context, data);
-            var node = new Node(proxy, data, layers);
+            var apply = _blendShapeApply.Get(context, data);
+            var node = new Node(proxy, data, apply);
             
             return Task.FromResult<IRenderFilterNode>(node);
         }
@@ -91,20 +91,16 @@ internal class RealTimeExpressionPreview : IRenderFilter
         }
     }
 
-    private static BlendShapePreviewLayerState[] ObserveLayers(ComputeContext context, PassingData data)
-    {
-        var apply = _blendShapeApply.Get(context, data);
-        return new[] { new BlendShapePreviewLayerState(apply) };
-    }
-
     private sealed class Node : BlendShapePreviewNode
     {
         private readonly PassingData _data;
+        private readonly BlendShapeApply _apply;
 
-        internal Node(SkinnedMeshRenderer proxy, PassingData data, BlendShapePreviewLayerState[] layers)
-            : base(proxy, layers)
+        internal Node(SkinnedMeshRenderer proxy, PassingData data, BlendShapeApply apply)
+            : base(proxy, new[] { new BlendShapePreviewLayerState(apply) })
         {
             _data = data;
+            _apply = apply;
         }
 
         public override Task<IRenderFilterNode> Refresh(
@@ -114,14 +110,15 @@ internal class RealTimeExpressionPreview : IRenderFilter
         {
             try
             {
-                var layers = ObserveLayers(context, _data);
-                if (TryReuse(layers, updatedAspects))
+                var apply = _blendShapeApply.Get(context, _data);
+                if ((updatedAspects & RenderAspects.Mesh) == 0 && _apply.Equals(apply))
                 {
+                    WhatChanged = 0;
                     return Task.FromResult<IRenderFilterNode>(this);
                 }
 
                 var proxy = (SkinnedMeshRenderer)proxyPairs.Single().Item2;
-                return Task.FromResult<IRenderFilterNode>(new Node(proxy, _data, layers));
+                return Task.FromResult<IRenderFilterNode>(new Node(proxy, _data, apply));
             }
             catch (Exception e)
             {
